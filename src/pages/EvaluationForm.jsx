@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ChecklistSection from '../components/ChecklistSection';
 import ProgressBar from '../components/ProgressBar';
 import { evaluationCriteria, getOverallScore } from '../data/evaluationCriteria';
-import { evaluationStorage } from '../utils/storage';
+import { evaluationStorage, evaluationResultsStorage } from '../utils/storage';
 import './EvaluationForm.css';
 
 const EvaluationForm = () => {
@@ -17,6 +17,7 @@ const EvaluationForm = () => {
         generalNotes: '',
         status: 'in-progress'
     });
+    const [aiEvaluations, setAiEvaluations] = useState([]);
 
     useEffect(() => {
         // Load current evaluation if exists
@@ -24,6 +25,11 @@ const EvaluationForm = () => {
         if (current) {
             setEvaluation(current);
         }
+
+        // Load AI evaluations
+        const results = evaluationResultsStorage.getAll();
+        console.log('Loaded AI Evaluations:', results);
+        setAiEvaluations(results);
     }, []);
 
     useEffect(() => {
@@ -84,6 +90,13 @@ const EvaluationForm = () => {
                         </p>
                     </div>
                     <div className="header-actions">
+                        <button onClick={() => {
+                            evaluationResultsStorage.deleteByDocument(evaluation.id); // This might not be enough if IDs don't match, let's clear all for now or add a specific clear function
+                            localStorage.removeItem('evaluationResults');
+                            window.location.reload();
+                        }} className="btn btn-danger" style={{ marginRight: '10px' }}>
+                            🗑️ AI Adatok Törlése (Debug)
+                        </button>
                         <button onClick={handleSave} className="btn btn-secondary">
                             💾 Mentés
                         </button>
@@ -181,6 +194,7 @@ const EvaluationForm = () => {
                                 criteria={categoryCriteria}
                                 responses={evaluation.responses}
                                 onResponseChange={handleResponseChange}
+                                aiEvaluations={aiEvaluations}
                             />
                         );
                     })}

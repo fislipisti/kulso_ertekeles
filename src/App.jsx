@@ -3,6 +3,7 @@ import Navigation from './components/Navigation';
 import Dashboard from './pages/Dashboard';
 import EvaluationForm from './pages/EvaluationForm';
 import Documents from './pages/Documents';
+import Evaluation from './pages/Evaluation';
 import Reports from './pages/Reports';
 import './App.css';
 
@@ -16,6 +17,7 @@ function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/evaluation" element={<EvaluationForm />} />
             <Route path="/documents" element={<Documents />} />
+            <Route path="/ai-evaluation" element={<Evaluation />} />
             <Route path="/reports" element={<Reports />} />
           </Routes>
         </main>

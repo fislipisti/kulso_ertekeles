@@ -1,10 +1,21 @@
 import { useState, useEffect } from 'react';
-import { documentStorage } from '../utils/storage';
+import { useNavigate } from 'react-router-dom';
+import { documentStorage, evaluationResultsStorage } from '../utils/storage';
+import {
+    DOCUMENT_CATEGORIES,
+    getRequiredDocuments,
+    getFileSizeStatus,
+    isFileAccepted,
+    FILE_SIZE_LIMITS
+} from '../data/documentCategories';
 import './Documents.css';
 
 const Documents = () => {
+    const navigate = useNavigate();
     const [documents, setDocuments] = useState([]);
-    const [filter, setFilter] = useState('all');
+    const [selectedCategory, setSelectedCategory] = useState(null);
+    const [viewMode, setViewMode] = useState('upload'); // 'upload' or 'checklist'
+    const [uploadingTo, setUploadingTo] = useState(null);
 
     useEffect(() => {
         loadDocuments();
@@ -15,27 +26,45 @@ const Documents = () => {
         setDocuments(allDocs);
     };
 
-    const handleFileUpload = (e, category) => {
+    const handleFileUpload = async (e, subcategory) => {
         const files = Array.from(e.target.files);
 
-        files.forEach(file => {
+        for (const file of files) {
+            // Validate file type
+            if (!isFileAccepted(file.name, subcategory.id)) {
+                alert(`A fájl formátuma nem támogatott. Elfogadott formátumok: ${subcategory.acceptedFormats.join(', ')}`);
+                continue;
+            }
+
+            // Validate file size
+            if (file.size > FILE_SIZE_LIMITS.MAX) {
+                alert(`A fájl túl nagy (${formatFileSize(file.size)}). Maximum méret: ${formatFileSize(FILE_SIZE_LIMITS.MAX)}`);
+                continue;
+            }
+
             const reader = new FileReader();
             reader.onload = (event) => {
                 const newDoc = {
                     id: Date.now().toString() + Math.random(),
                     name: file.name,
-                    category: category,
+                    categoryId: subcategory.categoryId,
+                    subcategoryId: subcategory.id,
+                    subcategoryName: subcategory.name,
                     size: file.size,
                     type: file.type,
                     uploadDate: new Date().toISOString(),
-                    data: event.target.result
+                    data: event.target.result,
+                    extractedText: null // Will be populated later if needed
                 };
 
                 documentStorage.save(newDoc);
                 loadDocuments();
             };
             reader.readAsDataURL(file);
-        });
+        }
+
+        // Reset file input
+        e.target.value = '';
     };
 
     const handleDelete = (id) => {
@@ -53,17 +82,213 @@ const Documents = () => {
         return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
     };
 
-    const categories = [
-        { id: 'strategy', name: 'Stratégia', icon: '🎯' },
-        { id: 'organization', name: 'Szervezet', icon: '👥' },
-        { id: 'processes', name: 'Folyamatok', icon: '⚙️' },
-        { id: 'financial', name: 'Pénzügy', icon: '💰' },
-        { id: 'other', name: 'Egyéb', icon: '📄' }
-    ];
+    const getSubcategoryDocuments = (subcategoryId) => {
+        return documentStorage.getVersions(subcategoryId);
+    };
 
-    const filteredDocs = filter === 'all'
-        ? documents
-        : documents.filter(doc => doc.category === filter);
+    const getCompletionPercentage = () => {
+        const required = getRequiredDocuments();
+        const completed = required.filter(doc => documentStorage.hasDocument(doc.id));
+        return Math.round((completed.length / required.length) * 100);
+    };
+
+    const renderUploadView = () => {
+        const category = selectedCategory
+            ? DOCUMENT_CATEGORIES.find(c => c.id === selectedCategory)
+            : null;
+
+        return (
+            <div className="upload-view">
+                {/* Category Selection */}
+                <div className="category-selector">
+                    <h2 className="section-title">Válasszon Kategóriát</h2>
+                    <div className="category-grid">
+                        {DOCUMENT_CATEGORIES.map(cat => (
+                            <button
+                                key={cat.id}
+                                className={`category-card ${selectedCategory === cat.id ? 'active' : ''}`}
+                                onClick={() => setSelectedCategory(cat.id)}
+                            >
+                                <div className="category-icon">{cat.icon}</div>
+                                <h3 className="category-name">{cat.name}</h3>
+                                <p className="category-description">{cat.description}</p>
+                                <div className="category-stats">
+                                    {documentStorage.getByCategory(cat.id).length} dokumentum
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Subcategory Upload */}
+                {category && (
+                    <div className="subcategory-section">
+                        <h2 className="section-title">
+                            {category.icon} {category.name}
+                        </h2>
+                        <div className="subcategory-grid">
+                            {category.subcategories.map(sub => {
+                                const docs = getSubcategoryDocuments(sub.id);
+                                const sizeStatus = docs.length > 0 ? getFileSizeStatus(docs[0].size) : null;
+
+                                return (
+                                    <div key={sub.id} className="subcategory-card card">
+                                        <div className="subcategory-header">
+                                            <h3 className="subcategory-name">
+                                                {sub.name}
+                                                {sub.required && <span className="badge badge-danger">Kötelező</span>}
+                                            </h3>
+                                        </div>
+                                        <p className="subcategory-description">{sub.description}</p>
+
+                                        {/* Uploaded Documents */}
+                                        {docs.length > 0 && (
+                                            <div className="uploaded-docs">
+                                                {docs.map(doc => (
+                                                    <div key={doc.id} className="uploaded-doc">
+                                                        <div className="doc-info">
+                                                            <span className="doc-name" title={doc.name}>
+                                                                📄 {doc.name}
+                                                            </span>
+                                                            <span className="badge badge-info">v{doc.version}</span>
+                                                        </div>
+                                                        <div className="doc-meta">
+                                                            <span className={`file-size size-${sizeStatus?.status}`}>
+                                                                {formatFileSize(doc.size)}
+                                                            </span>
+                                                            <button
+                                                                className="btn-icon btn-delete"
+                                                                onClick={() => handleDelete(doc.id)}
+                                                                title="Törlés"
+                                                            >
+                                                                🗑️
+                                                            </button>
+                                                        </div>
+
+                                                        {sub.aiEvaluationEnabled && (
+                                                            <div className="doc-actions">
+                                                                <button
+                                                                    className="btn-evaluate"
+                                                                    onClick={() => navigate(`/ai-evaluation?documentId=${doc.id}`)}
+                                                                >
+                                                                    🤖 Értékelés
+                                                                    {(() => {
+                                                                        const stats = evaluationResultsStorage.getDocumentStatus(doc.id, sub.relatedCriteria || []);
+                                                                        if (stats.evaluatedCount > 0) {
+                                                                            return <span className="eval-badge">{stats.percentage}%</span>;
+                                                                        }
+                                                                        return null;
+                                                                    })()}
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                                {docs.length < 2 && (
+                                                    <p className="version-info">
+                                                        💡 Még {2 - docs.length} verzió feltölthető
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )
+                                        }
+
+                                        {/* Upload Button */}
+                                        <label className="upload-button btn btn-primary">
+                                            <input
+                                                type="file"
+                                                accept={sub.acceptedFormats.join(',')}
+                                                onChange={(e) => handleFileUpload(e, { ...sub, categoryId: category.id })}
+                                                style={{ display: 'none' }}
+                                            />
+                                            📤 {docs.length > 0 ? 'Új verzió feltöltése' : 'Feltöltés'}
+                                        </label>
+
+                                        <div className="accepted-formats">
+                                            Elfogadott: {sub.acceptedFormats.join(', ')}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div >
+                )}
+            </div >
+        );
+    };
+
+    const renderChecklistView = () => {
+        const required = getRequiredDocuments();
+        const completionPercentage = getCompletionPercentage();
+
+        return (
+            <div className="checklist-view">
+                <div className="checklist-header card">
+                    <h2 className="section-title">Kötelező Dokumentumok Ellenőrzőlistája</h2>
+                    <div className="completion-stats">
+                        <div className="completion-bar">
+                            <div
+                                className="completion-fill"
+                                style={{ width: `${completionPercentage}%` }}
+                            />
+                        </div>
+                        <p className="completion-text">
+                            {required.filter(doc => documentStorage.hasDocument(doc.id)).length} / {required.length} dokumentum feltöltve
+                            ({completionPercentage}%)
+                        </p>
+                    </div>
+                </div>
+
+                <div className="checklist-categories">
+                    {DOCUMENT_CATEGORIES.map(cat => {
+                        const requiredInCategory = cat.subcategories.filter(sub => sub.required);
+                        if (requiredInCategory.length === 0) return null;
+
+                        return (
+                            <div key={cat.id} className="checklist-category card">
+                                <h3 className="category-title">
+                                    {cat.icon} {cat.name}
+                                </h3>
+                                <ul className="checklist-items">
+                                    {requiredInCategory.map(sub => {
+                                        const hasDoc = documentStorage.hasDocument(sub.id);
+                                        const docs = getSubcategoryDocuments(sub.id);
+
+                                        return (
+                                            <li key={sub.id} className={`checklist-item ${hasDoc ? 'completed' : 'missing'}`}>
+                                                <span className="status-icon">
+                                                    {hasDoc ? '✅' : '⚠️'}
+                                                </span>
+                                                <div className="item-content">
+                                                    <span className="item-name">{sub.name}</span>
+                                                    {hasDoc && docs.length > 0 && (
+                                                        <span className="item-meta">
+                                                            {docs.length} verzió • {formatFileSize(docs[0].size)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {!hasDoc && (
+                                                    <button
+                                                        className="btn btn-sm btn-primary"
+                                                        onClick={() => {
+                                                            setViewMode('upload');
+                                                            setSelectedCategory(cat.id);
+                                                        }}
+                                                    >
+                                                        Feltöltés
+                                                    </button>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
 
     return (
         <div className="documents-page">
@@ -72,96 +297,41 @@ const Documents = () => {
                     <div>
                         <h1 className="page-title">Dokumentumkezelés</h1>
                         <p className="page-subtitle">
-                            Dokumentumok feltöltése és rendszerezése
+                            Külső értékelési dokumentumok feltöltése és rendszerezése
                         </p>
+                    </div>
+                    <div className="header-actions">
+                        <button
+                            className={`btn ${viewMode === 'upload' ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() => setViewMode('upload')}
+                        >
+                            📤 Feltöltés
+                        </button>
+                        <button
+                            className={`btn ${viewMode === 'checklist' ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() => setViewMode('checklist')}
+                        >
+                            ✓ Ellenőrzőlista
+                        </button>
                     </div>
                 </header>
 
-                {/* Upload Section */}
-                <section className="upload-section">
-                    <h2 className="section-title">Dokumentum Feltöltése</h2>
-                    <div className="upload-grid grid grid-3">
-                        {categories.map(category => (
-                            <div key={category.id} className="upload-card card-glass">
-                                <div className="upload-icon">{category.icon}</div>
-                                <h3 className="upload-title">{category.name}</h3>
-                                <label className="upload-button btn btn-primary">
-                                    <input
-                                        type="file"
-                                        multiple
-                                        onChange={(e) => handleFileUpload(e, category.id)}
-                                        style={{ display: 'none' }}
-                                    />
-                                    📤 Feltöltés
-                                </label>
-                            </div>
-                        ))}
+                {/* Completion Progress */}
+                <div className="progress-card card-glass">
+                    <div className="progress-info">
+                        <span className="progress-label">Teljesítés</span>
+                        <span className="progress-value">{getCompletionPercentage()}%</span>
                     </div>
-                </section>
-
-                {/* Filter Section */}
-                <section className="filter-section">
-                    <h2 className="section-title">Dokumentumok</h2>
-                    <div className="filter-buttons">
-                        <button
-                            className={`btn ${filter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-                            onClick={() => setFilter('all')}
-                        >
-                            Összes ({documents.length})
-                        </button>
-                        {categories.map(category => {
-                            const count = documents.filter(d => d.category === category.id).length;
-                            return (
-                                <button
-                                    key={category.id}
-                                    className={`btn ${filter === category.id ? 'btn-primary' : 'btn-secondary'}`}
-                                    onClick={() => setFilter(category.id)}
-                                >
-                                    {category.icon} {category.name} ({count})
-                                </button>
-                            );
-                        })}
+                    <div className="progress-bar-container">
+                        <div
+                            className="progress-bar-fill"
+                            style={{ width: `${getCompletionPercentage()}%` }}
+                        />
                     </div>
-                </section>
+                </div>
 
-                {/* Documents List */}
-                <section className="documents-list">
-                    {filteredDocs.length === 0 ? (
-                        <div className="empty-state card-glass">
-                            <div className="empty-icon">📁</div>
-                            <h3>Nincsenek dokumentumok</h3>
-                            <p>Töltsön fel dokumentumokat a fenti kategóriák egyikébe</p>
-                        </div>
-                    ) : (
-                        <div className="documents-grid">
-                            {filteredDocs.map(doc => {
-                                const category = categories.find(c => c.id === doc.category);
-                                return (
-                                    <div key={doc.id} className="document-card card">
-                                        <div className="doc-header">
-                                            <div className="doc-icon">{category?.icon || '📄'}</div>
-                                            <button
-                                                className="btn-delete"
-                                                onClick={() => handleDelete(doc.id)}
-                                                aria-label="Törlés"
-                                            >
-                                                🗑️
-                                            </button>
-                                        </div>
-                                        <h3 className="doc-name" title={doc.name}>{doc.name}</h3>
-                                        <div className="doc-meta">
-                                            <span className="badge badge-info">{category?.name}</span>
-                                            <span className="doc-size">{formatFileSize(doc.size)}</span>
-                                        </div>
-                                        <div className="doc-date">
-                                            {new Date(doc.uploadDate).toLocaleDateString('hu-HU')}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </section>
+                {/* Main Content */}
+                {viewMode === 'upload' ? renderUploadView() : renderChecklistView()}
             </div>
         </div>
     );

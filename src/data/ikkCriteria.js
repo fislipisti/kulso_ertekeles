@@ -321,12 +321,54 @@ export const IKK_CRITERIA = [
             { id: 7, text: 'Intézményvezető tevékenységének értékelése', type: 'rating_with_text' }
         ]
     }
+
 ];
 
-export const RATING_OPTIONS = [
-    { value: 4, label: 'Jól megjelenik' },
-    { value: 3, label: 'Megfelelő módon jelenik meg' },
-    { value: 2, label: 'Fejlesztendő módon jelenik meg' },
-    { value: 1, label: 'Nem jelenik meg' },
-    { value: 0, label: 'Nem megítélhető' } // Only for specific cases, but good to have globally
-];
+export const RATING_SCALES = {
+    INTERPRETATION: [
+        { value: "Jól értelmezte", label: "Jól értelmezte", score: 4 },
+        { value: "Megfelelő módon értelmezte", label: "Megfelelő módon értelmezte", score: 3 },
+        { value: "Fejlesztendő módon értelmezte", label: "Fejlesztendő módon értelmezte", score: 2 },
+        { value: "Nem értelmezte jól", label: "Nem értelmezte jól", score: 1 }
+    ],
+    APPEARANCE_STANDARD: [
+        { value: "Jól megjelenik", label: "Jól megjelenik", score: 4 },
+        { value: "Megfelelő módon jelenik meg", label: "Megfelelő módon jelenik meg", score: 3 },
+        { value: "Fejlesztendő módon jelenik meg", label: "Fejlesztendő módon jelenik meg", score: 2 },
+        { value: "Nem jelenik meg", label: "Nem jelenik meg", score: 1 },
+        { value: "Nem értékelhető", label: "Nem értékelhető", score: 0 },
+        { value: "Nem megítélhető", label: "Nem megítélhető", score: 0 }
+    ],
+    APPEARANCE_LIMITED: [
+        { value: "Jól megjelenik", label: "Jól megjelenik", score: 4 },
+        { value: "Fejlesztendő módon jelenik meg", label: "Fejlesztendő módon jelenik meg", score: 2 },
+        { value: "Nem jelenik meg", label: "Nem jelenik meg", score: 1 },
+        { value: "Nem megítélhető", label: "Nem megítélhető", score: 0 }
+    ],
+    APPEARANCE_LEADER: [
+        { value: "Jól megjelenik", label: "Jól megjelenik", score: 4 },
+        { value: "Megfelelő módon jelenik meg", label: "Megfelelő módon jelenik meg", score: 3 },
+        { value: "Fejlesztendő módon jelenik meg", label: "Fejlesztendő módon jelenik meg", score: 2 },
+        { value: "Nem jelenik meg", label: "Nem jelenik meg", score: 1 },
+        { value: "Nem megítélhető", label: "Nem megítélhető", score: 0 }
+    ]
+};
+
+export const RATING_OPTIONS = RATING_SCALES.APPEARANCE_STANDARD;
+
+export const getRatingScaleForQuestion = (questionIndex) => {
+    // Question 1 (index 0): Interpretation
+    if (questionIndex === 0) return RATING_SCALES.INTERPRETATION;
+
+    // Question 5 (index 4): Evidence (Limited scale)
+    if (questionIndex === 4) return RATING_SCALES.APPEARANCE_LIMITED;
+
+    // Question 6 (index 5): Summary (Text only)
+    if (questionIndex === 5) return [];
+
+    // Question 7 (index 6): Leader (No "Nem értékelhető")
+    if (questionIndex === 6) return RATING_SCALES.APPEARANCE_LEADER;
+
+    // Questions 2, 3, 4 (indices 1, 2, 3): Standard Appearance
+    return RATING_SCALES.APPEARANCE_STANDARD;
+};

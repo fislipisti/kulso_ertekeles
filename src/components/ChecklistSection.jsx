@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { evaluationCriteria, getCriterionScore } from '../data/evaluationCriteria';
+import { getCriterionScore, getRatingScaleForQuestion } from '../data/evaluationCriteria';
 import './ChecklistSection.css';
 
-const ChecklistSection = ({ categoryName, criteria, responses, onResponseChange }) => {
+const ChecklistSection = ({ categoryName, criteria, responses, onResponseChange, aiEvaluations = [] }) => {
     const [expandedCriteria, setExpandedCriteria] = useState({});
 
     const toggleExpanded = (criterionId) => {
@@ -14,7 +14,7 @@ const ChecklistSection = ({ categoryName, criteria, responses, onResponseChange 
 
     const handleRatingChange = (criterionId, questionId, value) => {
         const key = `${criterionId}-${questionId}`;
-        onResponseChange(key, { ...responses[key], value: parseInt(value) });
+        onResponseChange(key, { ...responses[key], value });
     };
 
     const handleTextChange = (criterionId, questionId, text) => {
@@ -52,6 +52,10 @@ const ChecklistSection = ({ categoryName, criteria, responses, onResponseChange 
                     const isExpanded = expandedCriteria[criterion.id];
                     const { current, possible, percentage: critPercentage } = getCriterionScore(criterion.id, responses);
 
+                    // Find AI evaluation for this criterion
+                    const aiEval = aiEvaluations.find(e => e.criterionId === criterion.id);
+                    // console.log(`Matching for ${criterion.id}:`, aiEval ? 'Found' : 'Not Found', aiEvaluations);
+
                     return (
                         <div key={criterion.id} className={`criterion-item ${isExpanded ? 'expanded' : ''}`}>
                             <div className="criterion-header" onClick={() => toggleExpanded(criterion.id)}>
@@ -73,9 +77,13 @@ const ChecklistSection = ({ categoryName, criteria, responses, onResponseChange 
                                     <p className="criterion-description">{criterion.description}</p>
 
                                     <div className="sub-questions">
-                                        {criterion.subQuestions.map((q) => {
+                                        {criterion.subQuestions.map((q, idx) => {
                                             const responseKey = `${criterion.id}-${q.id}`;
                                             const response = responses[responseKey] || {};
+                                            const ratingOptions = getRatingScaleForQuestion(idx);
+
+                                            // Get AI suggestion for this question
+                                            const aiSuggestion = aiEval?.detailedAssessment?.[`q${idx + 1}`];
 
                                             return (
                                                 <div key={q.id} className="sub-question">
@@ -84,22 +92,30 @@ const ChecklistSection = ({ categoryName, criteria, responses, onResponseChange 
                                                         {q.text}
                                                     </div>
 
+                                                    {aiSuggestion && (
+                                                        <div className="ai-suggestion">
+                                                            <div className="ai-suggestion-header">
+                                                                <strong>🤖 AI Javaslat:</strong>
+                                                                <span className="ai-category-badge">{aiSuggestion.category}</span>
+                                                            </div>
+                                                            <p className="ai-justification">{aiSuggestion.justification}</p>
+                                                        </div>
+                                                    )}
+
                                                     <div className="question-inputs">
                                                         {(q.type === 'rating' || q.type === 'rating_with_text') && (
-                                                            <div className="rating-options">
-                                                                {evaluationCriteria.ratingOptions.map(opt => (
-                                                                    <label key={opt.value} className="rating-option" title={opt.label}>
-                                                                        <input
-                                                                            type="radio"
-                                                                            name={`${responseKey}-rating`}
-                                                                            value={opt.value}
-                                                                            checked={response.value === opt.value}
-                                                                            onChange={(e) => handleRatingChange(criterion.id, q.id, e.target.value)}
-                                                                        />
-                                                                        <span className="rating-label">{opt.value}</span>
-                                                                    </label>
+                                                            <select
+                                                                className="rating-select"
+                                                                value={response.value || ''}
+                                                                onChange={(e) => handleRatingChange(criterion.id, q.id, e.target.value)}
+                                                            >
+                                                                <option value="">Válasszon...</option>
+                                                                {ratingOptions.map(opt => (
+                                                                    <option key={opt.value} value={opt.value}>
+                                                                        {opt.label}
+                                                                    </option>
                                                                 ))}
-                                                            </div>
+                                                            </select>
                                                         )}
 
                                                         {(q.type === 'text' || q.type === 'rating_with_text') && (

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { evaluationStorage } from '../utils/storage';
 import { generatePDFReport } from '../utils/pdfGenerator';
-import { getOverallScore } from '../data/evaluationCriteria';
+import { getOverallScore, evaluationCriteria } from '../data/evaluationCriteria';
 import ProgressBar from '../components/ProgressBar';
 import './Reports.css';
 

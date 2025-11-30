@@ -1,10 +1,14 @@
-import { IKK_CRITERIA, RATING_OPTIONS } from './ikkCriteria';
+import { IKK_CRITERIA, RATING_OPTIONS, RATING_SCALES, getRatingScaleForQuestion } from './ikkCriteria';
 
 export const evaluationCriteria = {
     criteria: IKK_CRITERIA,
     ratingOptions: RATING_OPTIONS,
+    ratingScales: RATING_SCALES,
+    getRatingScaleForQuestion,
     categories: ['Tervezés', 'Megvalósítás', 'Értékelés', 'Felülvizsgálat']
 };
+
+export { getRatingScaleForQuestion };
 
 // Helper to get max possible score for a single criterion
 // 7 sub-questions, max 4 points each = 28 points
@@ -30,9 +34,16 @@ export const getCriterionScore = (criterionId, responses) => {
         const responseKey = `${criterionId}-${q.id}`;
         const responseValue = responses[responseKey]?.value;
 
-        // Check if response exists and is a number (rating)
-        if (typeof responseValue === 'number') {
-            return sum + responseValue;
+        // Check if response exists
+        if (responseValue !== undefined) {
+            if (typeof responseValue === 'number') {
+                return sum + responseValue;
+            } else if (typeof responseValue === 'string') {
+                // Use specific scale for this question
+                const scale = getRatingScaleForQuestion(q.id - 1);
+                const option = scale.find(o => o.value === responseValue);
+                return sum + (option ? option.score : 0);
+            }
         }
         return sum;
     }, 0);
